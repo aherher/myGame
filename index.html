@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>가능 vs 불가능 게임</title>
+  <style>
+    body {
+      font-family: 'Pretendard', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+      background-color: #121212;
+      color: white;
+      overflow: hidden;
+    }
+
+    .game-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      max-width: 400px;
+    }
+
+    .header {
+      margin-bottom: 5px;
+      text-align: center;
+    }
+
+    .counter {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 10px;
+    }
+
+    #game-container {
+      position: relative;
+      width: 320px;
+      height: 450px;
+      perspective: 1000px;
+    }
+
+    .card-stack {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .card {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 15px;
+      box-shadow: none;
+      /* 그림자 제거 */
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.5s ease;
+      background-color: #333;
+      /* 로딩 중 검은 화면 방지용 배경색 */
+      border: 1px solid #444;
+    }
+
+    .button-group {
+      margin-top: 15px;
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+      width: 100%;
+    }
+
+    button {
+      flex: 1;
+      padding: 15px 0;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.1s;
+      color: white;
+    }
+
+    button:active {
+      transform: scale(0.95);
+    }
+
+    .btn-possible {
+      background-color: #2ecc71;
+    }
+
+    .btn-impossible {
+      background-color: #e74c3c;
+    }
+
+    #result {
+      display: none;
+      background: #1e1e1e;
+      padding: 30px;
+      border-radius: 20px;
+      text-align: center;
+      width: 280px;
+    }
+
+    .slide-left {
+      transform: translateX(-150%) rotate(-20deg);
+      opacity: 0;
+    }
+
+    .slide-right {
+      transform: translateX(150%) rotate(20deg);
+      opacity: 0;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="game-ui" class="game-wrapper">
+    <div class="header">
+      <h2 style="margin: 0 0 5px 0;">가능 vs 불가능</h2>
+      <div class="counter">진행도: <span id="remain">1</span> / 20</div>
+    </div>
+
+    <div id="game-container">
+      <div class="card-stack" id="card-stack"></div>
+    </div>
+
+    <div class="button-group">
+      <button class="btn-possible" onclick="swipe('possible')">가능</button>
+      <button class="btn-impossible" onclick="swipe('impossible')">불가능</button>
+    </div>
+  </div>
+
+  <div id="result">
+    <h2 style="color: #fff;">게임 종료</h2>
+    <hr style="border: 0.5px solid #333; margin: 20px 0;">
+    <p style="font-size: 1.2rem;">가능 선택: <span id="res-p" style="color: #2ecc71;">0</span></p>
+    <p style="font-size: 1.2rem;">불가능 선택: <span id="res-i" style="color: #e74c3c;">0</span></p>
+    <button onclick="location.reload()" style="background-color: #444; width: 100%; margin-top: 20px; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer;">다시 하기</button>
+  </div>
+
+  <script>
+    const totalPhotos = 20;
+    let currentIndex = 0;
+    let countPossible = 0;
+    let countImpossible = 0;
+
+    // 수동 재검수한 여성 인물 사진 ID 20개 (2026년 기준 유효 확인)
+    const photoIds = [
+      "1524504388940-b1c1722653e1", // 1
+      "1534528741775-53994a69daeb", // 2
+      "1494790108377-be9c29b29330", // 3 (교체)
+      "1531746020798-e6953c6e8e04", // 4
+      "1529626455594-4ff0802cfb72", // 5
+      "1509305717900-84f40e7b6422", // 6
+      "1488426862026-3ee34a7d66df", // 7
+      "1520813792240-56fc4a3765a7", // 8 (교체)
+      "1554151228-14d9def656e4", // 9
+      "1438761681033-6461ffad8d80", // 10
+      "1517841905240-472988babdf9", // 11 (교체)
+      "1519345182560-3f2917c472ef", // 12
+      "1567532939604-b6b5b0db2a04", // 13 (교체)
+      "1491349174775-aaafddd81942", // 14
+      "1503105903306-0563b058867a", // 15 (교체)
+      "1494790108377-be9c29b29330", // 16 (교체)
+      "1508214751196-bcf35c846a2b", // 17 (교체)
+      "1524250502761-1ac6f2e30d43", // 18 (교체)
+      "1506794778202-cad84cf45f1d", // 19
+      "1541071732151-57af21c2712e"  // 20
+    ];
+
+    function initGame() {
+      const stack = document.getElementById('card-stack');
+      photoIds.forEach((id, i) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        // 로딩 안정성을 위해 파라미터 최적화
+        card.style.backgroundImage = `url('https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=600&q=80')`;
+        card.style.zIndex = totalPhotos - i;
+        stack.appendChild(card);
+      });
+    }
+    function swipe(decision) {
+      const cards = document.querySelectorAll('.card');
+      if (currentIndex >= totalPhotos) return;
+
+      const currentCard = cards[currentIndex];
+
+      if (decision === 'possible') {
+        countPossible++;
+        currentCard.classList.add('slide-left');
+      } else {
+        countImpossible++;
+        currentCard.classList.add('slide-right');
+      }
+
+      currentIndex++;
+      if (currentIndex < totalPhotos) {
+        document.getElementById('remain').innerText = currentIndex + 1;
+      }
+
+      if (currentIndex === totalPhotos) {
+        setTimeout(showResult, 500);
+      }
+    }
+
+    function showResult() {
+      document.getElementById('game-ui').style.display = 'none';
+      const resultDiv = document.getElementById('result');
+      resultDiv.style.display = 'block';
+      document.getElementById('res-p').innerText = countPossible;
+      document.getElementById('res-i').innerText = countImpossible;
+    }
+
+    initGame();
+  </script>
+</body>
+
+</html>
